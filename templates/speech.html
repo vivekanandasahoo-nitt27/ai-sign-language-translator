@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Speech to Sign</title>
+  <style>
+    body {
+      background:#0f172a;
+      color:white;
+      text-align:center;
+      font-family:Arial;
+      padding:20px;
+    }
+
+    button {
+      padding:12px 20px;
+      font-size:16px;
+      margin:20px;
+      border-radius:8px;
+      border:none;
+      background:#22c55e;
+      cursor:pointer;
+    }
+
+    img {
+      width:300px;
+      margin-top:20px;
+      border:3px solid #38bdf8;
+      border-radius:10px;
+    }
+  </style>
+</head>
+
+<body>
+
+<h1>🎤 Speech → 🤟 Sign</h1>
+
+<button onclick="record()">Record</button>
+
+<div style="
+  margin-top:20px;
+  padding:15px;
+  background:#1e293b;
+  border-radius:10px;
+  width:60%;
+  margin-left:auto;
+  margin-right:auto;
+">
+  <h3>📝 Detected Sentence</h3>
+  <p id="text">-</p>
+</div>
+<h3 id="current"></h3>
+<img id="sign" />
+
+<script>
+let mediaRecorder;
+let audioChunks = [];
+
+async function record() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+  mediaRecorder = new MediaRecorder(stream);
+
+  audioChunks = [];
+
+  mediaRecorder.ondataavailable = event => {
+    audioChunks.push(event.data);
+  };
+
+  mediaRecorder.onstop = processAudio;
+
+  mediaRecorder.start();
+
+  document.getElementById("text").innerText = "🎤 Recording...";
+
+  setTimeout(() => {
+    mediaRecorder.stop();
+  }, 4000);
+}
+
+async function processAudio() {
+  const blob = new Blob(audioChunks, { type: 'audio/webm' });
+
+  // 🔥 convert to WAV
+  const arrayBuffer = await blob.arrayBuffer();
+  const audioContext = new AudioContext();
+  const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+
+  const wavBlob = encodeWAV(audioBuffer);
+
+  sendAudio(wavBlob);
+}
+
+function encodeWAV(audioBuffer) {
+  const numChannels = audioBuffer.numberOfChannels;
+  const sampleRate = audioBuffer.sampleRate;
+  const format = 1;
+  const bitDepth = 16;
+
+  let result;
+  let offset = 0;
+
+  const samples = audioBuffer.getChannelData(0);
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+
+  function writeString(s) {
+    for (let i = 0; i < s.length; i++) {
+      view.setUint8(offset++, s.charCodeAt(i));
+    }
+  }
+
+  writeString('RIFF');
+  view.setUint32(offset, 36 + samples.length * 2, true); offset += 4;
+  writeString('WAVE');
+  writeString('fmt ');
+  view.setUint32(offset, 16, true); offset += 4;
+  view.setUint16(offset, format, true); offset += 2;
+  view.setUint16(offset, numChannels, true); offset += 2;
+  view.setUint32(offset, sampleRate, true); offset += 4;
+  view.setUint32(offset, sampleRate * numChannels * 2, true); offset += 4;
+  view.setUint16(offset, numChannels * 2, true); offset += 2;
+  view.setUint16(offset, bitDepth, true); offset += 2;
+  writeString('data');
+  view.setUint32(offset, samples.length * 2, true); offset += 4;
+
+  for (let i = 0; i < samples.length; i++, offset += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+
+  return new Blob([view], { type: 'audio/wav' });
+}
+
+async function sendAudio(blob) {
+  const formData = new FormData();
+  formData.append("audio", blob);
+
+  document.getElementById("text").innerText = "⏳ Processing...";
+
+  const res = await fetch("/process_speech", {
+    method: "POST",
+    body: formData
+  });
+
+  const data = await res.json();
+
+  console.log(data);
+
+  document.getElementById("text").innerText =
+    data.text || "No speech detected";
+
+  playSigns(data.words);
+}
+
+async function playSigns(words) {
+  const img = document.getElementById("sign");
+  const text = document.getElementById("current");
+
+  if (!words || words.length === 0) {
+    text.innerText = "No valid signs found";
+    return;
+  }
+
+  for (let word of words) {
+    text.innerText = word;
+    img.src = `/get_sign/${word}?t=${Date.now()}`;
+
+    await new Promise(r => setTimeout(r, 2000));
+  }
+}
+</script>
+
+</body>
+</html>

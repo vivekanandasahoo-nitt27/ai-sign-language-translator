@@ -205,3 +205,17 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+
+__pycache__/
+*.pyc
+.env
+*.pkl
+*.h5
+*.mp3
+*.wav
+dataset_aug/
+dataset_clean/
+Dataset_test/
+Dataset_train/
+.vscode/
