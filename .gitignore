@@ -219,3 +219,4 @@ dataset_clean/
 Dataset_test/
 Dataset_train/
 .vscode/
+X.npy
